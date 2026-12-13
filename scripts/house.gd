@@ -1,4 +1,4 @@
-extends "res://scripts/build.gd"
+extends "res://scripts/props.gd"
 var grid=[]
 var curtains=[]
 var chair
@@ -35,7 +35,7 @@ func _ready():
 	env.ambient_light_energy=.26
 	env.fog_enabled=true
 	env.fog_light_color=Color("425273")
-	env.fog_density=.006
+	env.fog_density=.009
 	env.fog_sky_affect=.1
 	env.tonemap_mode=Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure=1.18
@@ -47,9 +47,12 @@ func _ready():
 	var world=WorldEnvironment.new()
 	world.environment=env
 	add_child(world)
+	finishes()
 	exterior()
 	interior()
 	furniture()
+	dress()
+	mist(env)
 func exterior():
 	box(at(0,-.13,0),at(90,.23,90),"a5b4cd",true)
 	for side in [-1,1]:
@@ -212,7 +215,8 @@ func furniture():
 	box(at(-1.58,.813,-3.05),at(2.67,.041,1.29),"rug")
 	for x in [-2.91,-.25]: box(at(x,.635,-3.05),at(.025,.41,1.29),"rug")
 	var p=at(-1.03,1.041,-2.96)
-	box(p,at(.78,.4,.255),"wood",true,"radio")
+	bevel(p,at(.78,.4,.255),.029,"wood")
+	solid(p,at(.78,.4,.255),"radio")
 	box(p+at(0,0,.135),at(.735,.36,.034),"201b18")
 	for i in range(16):
 		box(p+at(-.097,-.14+i*.018,.157),at(.469,.007,.008),"8e7050")
@@ -222,10 +226,7 @@ func furniture():
 	box(p+at(-.096,.145,.157),at(.46,.039,.008),"+cc7f2d")
 	dial=box(p+at(0,.145,.165),at(.006,.048,.008),"491411")
 	rod(p+at(.32,.199,-.08),p+at(.54,.89,-.17),.007,"827e74")
-	box(at(-1.72,.85,-2.62),at(.39,.014,.31),"efdbad").rotation.y=-.16
-	solid(at(-1.72,.895,-2.62),at(.46,.13,.38),"note",2)
-	for i in range(7):
-		box(at(-1.72,.858,-2.71+i*.027),at(randf_range(.16,.28),.002,.003),"4a3927")
+	papers()
 	cyl(at(-2.22,.88,-3.12),.145,.09,"3c2921",.09)
 	cyl(at(-2.22,.994,-3.12),.074,.16,"a7803c",.046)
 	oval(at(-2.22,1.15,-3.12),at(.148,.23,.148),"+ffae3b")
@@ -254,7 +255,7 @@ func furniture():
 	cyl(at(1.16,.854,-4.068),.123,.03,"ae946d")
 	for i in range(10):
 		cyl(at(1.16+.092*cos(i*.628),.872,-4.068+.092*sin(i*.628)),.019,.01,"30221b")
-	box(at(1.16,.92,-4.21),at(.526,.071,.098),"191611")
+	bevel(at(1.16,.92,-4.21),at(.526,.071,.098),.032,"191611")
 	for s in [-1,1]: oval(at(1.16+.205*s,.89,-4.21),at(.15,.14,.16),"211b17")
 	box(at(2.45,1.028,-4.23),at(.812,.69,.531),"wood",true,"tv")
 	box(at(2.42,1.028,-3.952),at(.692,.61,.036),"191718")
@@ -262,7 +263,8 @@ func furniture():
 	for s in [0,1]:
 		rod(at(2.716,.93+s*.14,-3.96),at(2.716,.93+s*.14,-3.91),.048,"85735a")
 		rod(at(2.47,1.36,-4.26),at(2.22+s*.51,1.84,-4.26),.007,"565451")
-	box(at(2.83,.415,.33),at(.94,.81,.8),"302722",true,"stove")
+	bevel(at(2.83,.415,.33),at(.94,.81,.8),.052,"stove_iron")
+	solid(at(2.83,.415,.33),at(.94,.81,.8),"stove")
 	cyl(at(3.08,1.8,.1),.118,2.1,"453830")
 	for y in [.9,1.52,2.23]: cyl(at(3.08,y,.1),.132,.047,"211e1e")
 	box(at(2.351,.41,.33),at(.04,.34,.59),"151313")
@@ -279,26 +281,22 @@ func furniture():
 func side_rooms():
 	# Bedroom
 	box(at(-5.19,.29,-1.28),at(1.36,.56,2.39),"walnut",true)
-	box(at(-5.19,.603,-1.28),at(1.39,.17,2.41),"ac946e")
-	box(at(-5.19,.701,-.93),at(1.41,.083,1.78),"rug")
+	bevel(at(-5.19,.603,-1.28),at(1.39,.17,2.41),.077,"ac946e")
+	bevel(at(-5.19,.701,-.93),at(1.41,.083,1.78),.04,"rug")
 	oval(at(-5.17,.74,-2.13),at(1.12,.25,.49),"ded3bc")
-	box(at(-4.74,1.14,-4.56),at(1.91,2.28,.7),"walnut",true,"wardrobe")
-	for s in [-1,1]:
-		box(at(-4.74+s*.461,1.16,-4.18),at(.898,2.14,.095),"wood")
-		box(at(-4.74+s*.461,1.16,-4.126),at(.757,1.96,.035),"walnut")
-		oval(at(-4.74+s*.102,1.17,-4.065),at(.085,.085,.092),"cfa963")
+	wardrobe()
 	table(-4.58,.36,1.94,.62)
 	box(at(-4.66,.94,.36),at(.59,.24,.32),"393733",true,"tape")
 	box(at(-4.66,.954,.188),at(.308,.151,.024),"c4bfa3")
 	for x in [-4.73,-4.59]:
 		rod(at(x,.951,.17),at(x,.951,.155),.041,"251e19")
 	for i in range(6): box(at(-4.8+i*.054,1.075,.34),at(.042,.034,.08),"c4b99d")
-	box(at(-5.24,.89,.31),at(.33,.11,.31),"5b3024",true,"diary")
+	book()
 	# Bathroom
 	box(at(-5.64,.47,2.55),at(.5,.9,1.25),"4d655e",true)
 	oval(at(-5.54,.94,2.55),at(.8,.19,1.04),"c3b896")
 	box(at(-5.864,1.573,2.55),at(.116,1.04,.811),"walnut",true,"mirror")
-	box(at(-5.795,1.573,2.55),at(.024,.968,.75),"657687")
+	looking_glass()
 	cyl(at(-4.38,.246,1.45),.31,.476,"b7b69f",.374)
 	# Kitchen
 	box(at(5.54,.45,-2.26),at(.72,.9,3.24),"52635b",true)
@@ -307,11 +305,9 @@ func side_rooms():
 		box(at(5.161,.46,-3.62+i*.455),at(.035,.81,.425),"435049")
 		oval(at(5.12,.64,-3.62+i*.455),at(.063,.066,.063),"b58849")
 		cyl(at(5.64,1.081,-3.61+i*.307),.103,randf_range(.2,.31),["a8895b","754329","b8ad91"].pick_random())
-	box(at(4.23,.97,-4.46),at(.953,1.94,.807),"a7ac93",true,"fridge")
-	box(at(4.23,1.423,-4.043),at(.952,.038,.026),"343432")
-	box(at(4.59,1.18,-4.012),at(.041,.32,.072),"474336")
+	refrigerator()
 	box(at(4.49,1.535,.696),at(.655,.853,.054),"e2cd9d",true,"calendar")
-	letters(at(4.49,1.55,.661),"2007   •   I\n\n  14  \n\nНЯМ","6c1f19",.0021,PI)
+	calendar()
 	# Entry clock and utility cupboard
 	rod(at(2.498,2.217,4.202),at(2.498,2.217,4.1),.3,"392316")
 	rod(at(2.498,2.217,4.092),at(2.498,2.217,4.076),.258,"cab997")
@@ -332,6 +328,8 @@ func side_rooms():
 		box(at(4.35,.237+i*.447,3.907),at(1.12,.44,.614),"wood",true)
 		box(at(4.35,.237+i*.447,3.59),at(.163,.063,.028),"302320")
 func apply_state(s):
+	power_on=s.power
+	for part in marks: part.visible=s.phase>=5
 	for l in grid: l.visible=s.power
 	for c in curtains: c.visible=s.curtain
 	tv.set_shader_parameter("active",float(s.power and s.television))
@@ -342,6 +340,7 @@ func apply_state(s):
 	clock_hand.rotation.z=.13 if s.phase<2 else -.08
 	stove.light_energy=.32 if s.fuel<=0 else 1.14
 func quality(level,amount):
+	env.volumetric_fog_enabled=true
 	env.ssao_enabled=level>0
 	env.glow_enabled=level>0
 	for l in grid: l.shadow_enabled=level>0

@@ -18,7 +18,7 @@ func tick(d,s,where,blocked):
 	s.tension=move_toward(s.tension,clamp(.085*s.phase+exposure+.04*s.checks,0.,1.),.024*d)
 	if wait>0: return ""
 	var pool=["dog","creak","creak","quiet","steps"]
-	if s.phase>2: pool+=["breath","scratch","quiet","steps","wire"]
+	if s.phase>2: pool+=["quiet","quiet","wire","scratch"]
 	if dwell>15: pool+=["scratch","creak"]
 	if not s.power: pool+=["breath"]
 	pool=pool.filter(func(k): return k not in last)
@@ -26,7 +26,7 @@ func tick(d,s,where,blocked):
 	var k=pool.pick_random()
 	last.push_front(k)
 	last.resize(min(2,last.size()))
-	wait=randf_range(27.,58.)-s.tension*9.
+	wait=randf_range(48.,92.)-s.tension*7.
 	if k=="quiet": at_rest=5.
 	return k
 func record(k):

@@ -1,5 +1,5 @@
 extends Node
-var layers={}
+var guides=false
 var loops={}
 var bank={}
 var voice
@@ -19,12 +19,18 @@ func _ready():
 	var lp=AudioEffectLowPassFilter.new()
 	lp.cutoff_hz=1160
 	AudioServer.add_bus_effect(i,lp)
-	room_fx.wet=.13
+	room_fx.wet=.065
 	AudioServer.add_bus_effect(AudioServer.get_bus_index("Foley"),room_fx)
-	compression.threshold=-18
+	compression.threshold=-25
 	compression.ratio=3
 	AudioServer.add_bus_effect(0,compression)
-	AudioServer.add_bus_effect(0,AudioEffectLimiter.new())
+	var limiter=AudioEffectLimiter.new()
+	limiter.ceiling_db=-6
+	AudioServer.add_bus_effect(0,limiter)
+	for bus in ["Horror","Radio","Foley","Ambience","UI"]:
+		var soft=AudioEffectLowPassFilter.new()
+		soft.cutoff_hz=3600 if bus=="Radio" else 5600
+		AudioServer.add_bus_effect(AudioServer.get_bus_index(bus),soft)
 	loop("wind","Ambience")
 	loop("drone","Music")
 	loop("wire","Music")
@@ -52,15 +58,17 @@ func play(id,pos=null,db=-12.,bus="Foley",speed=1.,repeat=false):
 	else:
 		a=AudioStreamPlayer3D.new()
 		a.position=pos
-		a.unit_size=2.3
-		a.max_db=-2.
+		a.unit_size=1.8
+		a.panning_strength=.65
+		a.max_db=-15. if repeat else minf(-12.,db)
+		a.attenuation_model=AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 		a.max_distance=28
 		a.attenuation_filter_cutoff_hz=4700
 	add_child(a)
 	a.bus=bus
 	a.stream=audio
 	a.pitch_scale=speed
-	a.volume_db=db
+	a.volume_db=db - (5. if bus=="Horror" else 0.)
 	if not repeat:
 		active_clips=active_clips.filter(func(x):return is_instance_valid(x))
 		if active_clips.size()>17:
@@ -74,19 +82,19 @@ func loop(id,bus,pos=null):
 	loops[id]=play(id,pos,-64,bus,1.,true)
 func mix_scene(d,s,loc,focus,talk,menu,quiet):
 	var t=s.tension
-	var duck=12. if talk else 0.
+	var duck=16. if talk else 0.
 	var radio=linear_to_db(max(.0001,s.volume))
 	var audible=s.on and not menu
 	var values={
-		"wind":-17 if menu or loc=="yard" else (-37 if s.curtain else -28),
-		"drone":-27 if menu else -48+23*t-duck,
-		"wire":-66+43*t-duck,
-		"ember":-16 if s.fuel>0 else -34,
-		"buzz":-24 if s.power else -70,
-		"hiss":(-34 if s.freq in [90,96,101,103] else -16)+radio if audible else (-38 if menu else -72),
-		"song":-14+radio if audible and s.freq==90 else -72}
+		"wind":-29 if menu or loc=="yard" else (-49 if s.curtain else -40),
+		"drone":-43 if menu else -64+24*t-duck,
+		"wire":-80+40*t-duck,
+		"ember":-30 if s.fuel>0 else -55,
+		"buzz":-48 if s.power else -80,
+		"hiss":(-58 if s.freq in [90,96,101,103] else -39)+radio-duck if audible else -80,
+		"song":-21+radio if audible and s.freq==90 else -80}
 	room_fx.room_size=.27 if loc in ["store","bath"] else .65
-	room_fx.wet=.03 if loc=="yard" else .19
+	room_fx.wet=.03 if loc=="yard" else .08
 	for k in values:
 		var a=loops[k]
 		if not is_instance_valid(a): continue
@@ -97,11 +105,13 @@ func mix_scene(d,s,loc,focus,talk,menu,quiet):
 			target-=9
 			a.attenuation_filter_cutoff_hz=980
 		elif a is AudioStreamPlayer3D: a.attenuation_filter_cutoff_hz=4700
+		if a is AudioStreamPlayer3D: a.max_db=minf(-18.,float(target)+2.)
 		a.volume_db=lerp(a.volume_db,float(target),min(1.,d*(6 if quiet else 2.4)))
 func configure(opt):
+	guides=opt.guides
 	for bus in ["Master","Voices","Ambience","Foley","Horror","Music","UI","Radio"]:
 		var key="volume" if bus=="Master" else ("voices" if bus=="Voices" else "effects")
-		AudioServer.set_bus_volume_db(AudioServer.get_bus_index(bus),linear_to_db(opt[key]))
+		AudioServer.set_bus_volume_db(AudioServer.get_bus_index(bus),linear_to_db(opt[key])-({"UI":9.,"Horror":6.,"Foley":5.,"Radio":3.,"Ambience":2.,"Music":3.}.get(bus,0.)))
 	AudioServer.set_bus_effect_enabled(0,0,opt.compress)
 func stop_voice():
 	if is_instance_valid(voice): voice.queue_free()
@@ -110,8 +120,9 @@ func stop_voice():
 func say(line,where,closed=false,volume=1.):
 	stop_voice()
 	var id=line.id if stream(line.id)!=null else "guide"+str(int(line.guide))
-	voice=play(id,where,-11+linear_to_db(volume),"Behind" if closed else "Voices")
+	voice=play(id,where,(-23. if id.begins_with("guide") else -13.)+linear_to_db(volume),"Behind" if closed else "Voices")
 	if not is_instance_valid(voice): return
+	if id.begins_with("guide") and not guides: voice.volume_db=-100.
 	if voice.stream is AudioStreamWAV:
 		samples=voice.stream.data
 		samplerate=voice.stream.mix_rate
@@ -128,7 +139,7 @@ func pause_all(value):
 	for a in get_children(): a.stream_paused=value
 func step(p,material):
 	var id=("snow" if material=="yard" else "step")+str(randi()%3)
-	play(id,p,-23 if material=="rug" else -14,"Foley",randf_range(.87,1.12))
+	play(id,p,-30 if material=="rug" else -23,"Foley",randf_range(.87,1.12))
 
 func _exit_tree():
 	for a in get_children():

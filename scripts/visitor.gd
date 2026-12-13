@@ -12,6 +12,8 @@ var arms=[]
 var legs=[]
 var behavior={"trust":0,"nerves":.25,"fear":.03,"mood":"neutral","eye_contact":0.0,"identity":"witness","action":"idle"}
 var pose=Vector4.ZERO
+var watching=false
+var pointer=Vector2.ZERO
 var gaze=Vector2.ZERO
 var blink_in=1.7
 var elapsed=0.
@@ -33,19 +35,30 @@ func _ready():
 	var wool="34312c"
 	var coat="394043"
 	texture("fur",4,"64534a",Vector2(4,8))
-	oval(at(0,.29,0),at(.54,.82,.37),coat,chest)
+	oval(at(0,.29,0),at(.548,.602,.37),coat,chest)
 	cyl(at(0,.035,0),.296,.55,coat,.231,chest).scale.z=.68
 	cyl(at(0,.12,0),.283,.078,"493326",.282,chest).scale.z=.72
 	cyl(at(0,.554,0),.12,.112,"503629",.105,chest)
 	for j in range(4):
 		oval(at(.061,.48-.095*j,.181),at(.024,.027,.017),"927449",chest)
+	for j in range(3):
+		var fold=cyl(at(0,.496+j*.036,.023),.196-.018*j,.068,"fur",.19-.019*j,chest)
+		fold.scale.z=.87
+		fold.rotation.z=.106 if j==1 else -.072
+		var trim=TorusMesh.new()
+		trim.outer_radius=.199-.018*j
+		trim.inner_radius=trim.outer_radius-.035
+		var band=mesh_at(chest,trim,fold.position+Vector3.UP*.029,"fur")
+		band.scale.z=.88
+		band.rotation.z=fold.rotation.z
+	rod(at(.033,.09,.196),at(.033,.494,.167),.005,"24201e",chest)
 	for s in [-1,1]:
-		oval(at(.109*s,.504,.075),at(.226,.15,.234),"fur",chest).rotation.z=.48*s
+		oval(at(.16*s,.42,0),at(.288,.221,.301),coat,chest).rotation.z=-s*.31
 		var arm=Node3D.new()
 		chest.add_child(arm)
 		arm.position=at(.239*s,.488,0)
 		arms.append(arm)
-		oval(at(.026*s,-.18,0),at(.178,.452,.192),coat,arm)
+		oval(at(.026*s,-.18,0),at(.19,.501,.206),coat,arm)
 		rod(at(.027*s,-.31,0),at(.011*s,-.576,.11),.077,coat,arm)
 		oval(at(0,-.63,.134),at(.109,.18,.125),wool,arm)
 		var leg=Node3D.new()
@@ -127,7 +140,10 @@ func _process(d):
 	if behavior.eye_contact>4.5: behavior.eye_contact=0.
 	var away=behavior.eye_contact>3.6 and behavior.mood not in ["forced","wrong","empty"]
 	var offset=.026 if away else clamp(look.x*.036,-.02,.02)
-	gaze=gaze.lerp(Vector2(offset+sin(elapsed*21)*behavior.nerves*.003,clamp(-look.y*.009,-.01,.01)),min(1.,d*6))
+	var desired=Vector2(offset+sin(elapsed*21)*behavior.nerves*.003,clamp(-look.y*.009,-.01,.01))
+	if watching:
+		desired=pointer*Vector2(.034,.016)
+	gaze=gaze.lerp(desired,1.-exp(-d*10.))
 	face.set_shader_parameter("expression",pose)
 	face.set_shader_parameter("blink",max(0.,1.-abs(blink_in+.08)/.08))
 	face.set_shader_parameter("gaze",gaze)
@@ -137,7 +153,7 @@ func _process(d):
 	if moving and int(elapsed*6.8/PI)!=int(last*6.8/PI): contact.emit("step")
 	chest.position.y=.865+breath*.007+abs(stride)*.022
 	chest.rotation.x=.055+.048*pose.z+behavior.nerves*.009*sin(elapsed*37)
-	skull.rotation=at(-.063+sin(elapsed*4.2)*.021+lip*.047,gaze.x*6.,.025+pose.x*.099)
+	skull.rotation=at(-.063+sin(elapsed*4.2)*.021+lip*.047,gaze.x*(2.1 if watching else 6.),.025+pose.x*.099)
 	for i in range(2):
 		var s=i*2-1
 		legs[i].rotation.x=s*stride*.399

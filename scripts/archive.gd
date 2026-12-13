@@ -2,7 +2,7 @@ extends RefCounted
 const FILE="user://night01.json"
 const PREFS="user://options.json"
 const KEYS={"forward":KEY_W,"back":KEY_S,"left":KEY_A,"right":KEY_D,"run":KEY_SHIFT,"crouch":KEY_CTRL,"use":KEY_E,"light":KEY_F,"inspect":KEY_R,"journal":KEY_TAB,"listen":KEY_Q}
-const DEFAULT={"volume":.74,"effects":.77,"voices":.91,"sensitivity":1.,"size":23,"quality":1,"light":1.,"distortion":.54,"motion":true,"flicker":false,"compress":true,"bindings":KEYS,"endings":[]}
+const DEFAULT={"volume":.62,"effects":.62,"voices":.79,"guides":false,"waypoint":true,"sensitivity":1.,"size":23,"quality":2,"light":1.,"distortion":.54,"motion":true,"flicker":false,"compress":true,"bindings":KEYS,"endings":[]}
 static func fresh():
 	return {"version":1,"night":1,"scene":"house","phase":0,"pos":[0.,.02,9.5],"yaw":0.,"pitch":0.,"time":0.,"trust":0,"checks":0,"tension":.08,"choice":"","evidence":[],"questions":[],"history":[],"flags":[],"inventory":["Гар чийдэн","Гэрийн түлхүүр"],"battery":100.,"fuel":0.,"temp":8.,"curtain":false,"television":true,"power":true,"on":false,"freq":94,"volume":.8,"locked":false,"result":""}
 static func read_json(path):

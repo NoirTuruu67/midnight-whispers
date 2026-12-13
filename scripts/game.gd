@@ -1,12 +1,15 @@
 extends Node3D
 const Archive=preload("res://scripts/archive.gd")
 var h=preload("res://scripts/house.gd").new()
+var view=preload("res://scripts/inspection.gd").new()
+var film=preload("res://scripts/cinema.gd").new()
 var p=preload("res://scripts/player.gd").new()
 var ui=preload("res://scripts/interface.gd").new()
 var sound=preload("res://scripts/audio.gd").new()
 var visitor=preload("res://scripts/visitor.gd").new()
 var director=preload("res://scripts/director.gd").new()
 var lens=Camera3D.new()
+var fill=OmniLight3D.new()
 var s=Archive.fresh()
 var opt=Archive.settings()
 var lines=Archive.read_json("res://resources/lines.json")
@@ -21,7 +24,7 @@ var focus=""
 const REELS=["","calendar","diary","call","original","mirror","sideB"]
 const CLUES=["","Гал тогооны хуанли","Эмээгийн дэвтэр","Хар утас","Зургийн эх хувь","Угаалгын өрөөний толь","Хуурцгийн Б тал"]
 var rebind=""
-var radio_return=0
+
 var stress=0.
 var look_time=0.
 var frozen_tweens=[]
@@ -37,6 +40,12 @@ func _ready():
 	for n in [h,p,lens,sound,visitor,ui]: add_child(n)
 	h.solid(Vector3(0,1,11.33),Vector3(2.16,2,.16),"fence",2)
 	
+	lens.add_child(fill)
+	fill.visible=false
+	fill.omni_range=2.3
+	fill.light_color=Color("ffe3be")
+	fill.light_volumetric_fog_energy=0.
+	fill.position=Vector3(-.1,.13,.03)
 	lens.near=.027
 	lens.position=Vector3(-8.1,2.04,15.35)
 	lens.look_at(Vector3(-4.9,2.14,4.5))
@@ -51,43 +60,22 @@ func _ready():
 
 const NAMES={
 	"door":"Үүдний хаалга","window":"Цонх, хөшиг","small_window":"Жижиг цонх","note":"Эмээгийн захиа","radio":"Радио","photo":"Гэрэл зураг","portrait":"Гэр бүлийн зураг","phone":"Суурин утас","tv":"Зурагт","stove":"Зуух","chair":"Сандал","wardrobe":"Хувцасны шүүгээ","diary":"Эмээгийн дэвтэр","tape":"Хуурцаг","mirror":"Толь","fridge":"Хөргөгч","calendar":"Хуанли","clock":"Цаг","fuse":"Цахилгааны самбар","cells":"Гар чийдэнгийн зай","fence":"Хашаа","dorj":"Дорж гуай"}
-const DETAILS={
-	"door":"Түгжээний хажууд хүүхдийн өндрийг тэмдэглэсэн зурааснууд. Хамгийн сүүлийнх нь миний нүднээс дээш байна.",
-	"window":"Шилэн дээр амьсгалын цан тогтжээ. Арчихад арилахгүй юм. Гадна талдаа байна.",
-	"small_window":"Гадаа салхи намджээ. Цас эгц доош унаж байна.",
-	"note":"Шөнө арван хоёроос хойш хаалга тогшвол шууд нээж болохгүй.\n\nРадио өөрөө асвал 96.0 дээр тааруулаарай. Миний хүү, цонхоо шалгаад галаа нэмчихээрэй.",
-	"radio":"Ар талд нь бүдгэрсэн цаас наалттай. «90 — хөгжим. 96 — шөнийн яриа. 103 — зар мэдээ». Зай хийх хэсэг нь хоосон.",
-	"portrait":"Зургийн ард «1990 он. Дөрвүүлээ. Зургийг Дорж авав» гэжээ. Хөшигний баруун захад дахиад нэг хүн багтахаар зай бий.",
-	"phone":"Дугаарын доод талд балын харандаагаар «Дорж — 17 дугаар гудамж» гэж бичжээ.",
-	"tv":"Антенн дээр нь түлхүүрийн цагираг өлгөөтэй. Багадаа би ийш тийш нь эргүүлж нэвтрүүлэг тааруулдаг байж билээ.",
-	"stove":"Ширмэн дээрх данханд цай үлджээ. Аягатай цайг хэн авчирсан юм бол?",
-	"wardrobe":"Дотор талаас нь хадаасаар маажсан мэт гурван богино зураас бий. Хаалга нь бүрэн нийлдэггүй.",
-	"diary":"«Нэгдүгээр сарын 3. Доржийнх нүүсэн. Цэнхэр хаалгыг нь айлын хүн түлээнд авсан юм билээ. Хүү утсаар ярилаа. Ирэхдээ хуурцгийн нөгөө талыг битгий сонсоосой.»\n\nЭмээ арван хоёрдугаар сард өнгөрсөн шүү дээ.\n\nХавтсан дээр 101.0 гэж бичиж, радиог зуржээ.",
-	"tape":"Шошгон дээр А талд «Манай дөрөв», Б талд «Маргааш» гэж бичсэн байна.",
-	"mirror":"Амьсгаагаа түгжихэд толин дээрх цан үл ялиг нэмэгдэв.",
-	"fridge":"Дотор нь хоёр боодол банш, жижигхэн төмөр савтай өрөм. Бүгдийг нь миний нэрээр хаяглажээ.",
-	"calendar":"Нэгдүгээр сарын 14. «Хүү ирнэ» гэж дугуйлсан байна. Өнөө орой ирэхээ би хэнд ч хэлээгүй.\n\nХуудасны буланд «Хуучин нэвтрүүлгүүд — 101.0 MHz» гэжээ.",
-	"clock":"Секундын зүү нэг л газраа товшино. Зайг нь аваад радионд хийчихсэн юм болов уу?",
-	"fuse":"Тоосон дунд гурван бариулын хээ үлджээ. Дунд талынх нь улаан.",
-	"cells":"Эмээгийн дандаа зай хийдэг байсан хайрцаг. Дүүрэн хэвээрээ.",
-	"fence":"Баруун талд ганц л хаалга байна. Манайхаас цааш хоосон буурь, харласан шон хоёр үлджээ.",
-	"dorj":"Дээлийнх нь мөрөн дээрх цас хайлахгүй л байна."}
 const HINTS=[
-	"Үүдэнд очоод түлхүүрээрээ хаалгаа нээ.",
-	"Радионы дэргэдэх захиаг унш. Зуух, үүдний цонхоо шалга.",
-	"Радиог 96.0 MHz дээр тааруулаад «Сонсох» товчийг дар.",
-	"Үүд тогшлоо. Дурангаар харж, ирсэн хүнтэй ярилц.",
-	"Тог тасарлаа. Үүдний хажуугийн агуулахаас самбарыг ол.",
-	"Дахиад тогшлоо. Үүдний том цонхыг шалга.",
-	"Зурагтын хажуу дахь гэр бүлийн зургийг дахин хар.",
-	"Радио дахиад аслаа. 96.0 MHz дээр нэвтрүүлгийг сонс.",
-	"Унтлагын өрөөнд орж, хувцасны шүүгээг шалга.",
+	"Үүдэнд очоод хаалгаа тайл.",
+	"Ширээн дээрх захиаг унш.",
+	"Радиогоо 96.0 МГц дээр тааруулаад «Сонсох» дээр дар.",
+	"Үүдэнд хүн ирлээ. Хаалганы дурангаар хар.",
+	"Тог тасарлаа. Үүдний хажуугийн агуулахад самбар бий.",
+	"Хэн нэгэн цонх тогшлоо. Үүдний хажуугийн цонхоор хар.",
+	"Зурагтын дэргэдэх гэр бүлийн зургаа сайн хар.",
+	"Радио дахиад асчихлаа. 96.0 МГц дээр юу ярьж байна?",
+	"Унтлагын өрөөний хувцасны шүүгээг шалга.",
 	"Үүр цайлаа."]
 const TIMES=["23:41","23:53","00:00","00:12","00:24","00:36","00:37","01:11","03:03","07:19"]
 const ENDINGS={
-	"dawn":["ҮҮР","Өглөө нар тусахад тав дахь хүн зурагнаас арилжээ. Хөшигний цаана зургийн аппарат үлдсэн байв.\n\nХальсыг угаалгатал шүүгээний дотроос авсан ганц зураг гарлаа. Би гадаа нь чихээ наагаад зогсож байв."],
-	"host":["ШИНЭ ХӨТЛӨГЧ","Дорж гуай өглөө цайгаа уугаад явжээ. Миний өмнөх аяга л дүүрэн байлаа.\n\nРадиогоор өөрийнхөө хоолойг сонсов. «Сонсогч танд энэ шөнийн мэндийг хүргэе». Ам дотор минь цай хөрж байв."],
-	"empty":["ЭЗГҮЙ БАЙШИН","Өглөө ээж залгав. «Чи хаана яваа юм бэ? Эмээгийнд чинь ирчихлээ. Энд хүн алга.»\n\nБи ээжийн өөдөөс харж суусан юм. Хариу хэлэхэд тэр утсаа тавиад радионы дууг чангаллаа."]}
+	"dawn":["ҮҮР","Нар тусахад зураг дээр бид дөрвүүлхнээ байлаа. Харин шүүгээнээс Дорж гуайн хуучин аппарат олдов.\n\nХальсыг нь угаалгатал ганцхан зураг гарсан юм. Би шүүгээний хаалганд чихээ наагаад зогсож байлаа. Зургийг дотроос нь авчээ."],
+	"host":["ШИНЭ ХӨТЛӨГЧ","Өглөө Дорж гуай цайгаа уучихаад харив. Миний өмнөх аяга дүүрэн хэвээрээ.\n\nТэгтэл радиогоор миний дуу гарлаа. «Шөнийн мэнд. Улаанбаатарын цагаар шөнийн арван хоёр болж байна.» Би амаа хамхив. Дуу минь үргэлжилсээр л байлаа."],
+	"empty":["ЭЗГҮЙ БАЙШИН","Өглөө ээж залгалаа. «Миний хүү, хаана яваа юм бэ? Эмээгийнд чинь ирчихээд байна. Энд хүн алга.»\n\nБи ээжийн өөдөөс хараад сууж байсан юм. «Ээж ээ» гэж дуудтал утсаа тавиад радионы дууг чангаллаа."]}
 func apply_options():
 	p.bindings=opt.bindings
 	ui.size=opt.size
@@ -111,6 +99,9 @@ func title():
 	lens.current=true
 	ui.main(Archive.resume()!=null)
 func reset_transients():
+	view.leave(self)
+	film.finish(self)
+	for id in ["fridge","wardrobe"]: h.swing(id,false,true)
 	timer=0.
 	stress=0.
 	look_time=0.
@@ -154,8 +145,10 @@ func start(resuming=false):
 	play()
 	if s.phase==9: ending(s.result)
 	else:
-		notify("Тэмүүлэн   /   Эмээгийнд ирэлгүй бүтэн өвөл өнгөрчээ." if not resuming else hint(),5)
-		if not resuming: save()
+		notify("Эмээг өөд болсноос хойш би энд анх удаа ирж байна." if not resuming else hint(),5)
+		if not resuming:
+			save()
+			if not qa: film.begin(self,"opening")
 func seat_guest():
 	visitor.visible=true
 	visitor.position=Vector3(-1.18,0,3.07)
@@ -170,6 +163,7 @@ func save():
 	s.yaw=p.rotation.y
 	if not Archive.write(s): notify("Хадгалах боломжгүй байна.")
 func play():
+	view.leave(self)
 	for t in frozen_tweens:
 		if t.is_valid(): t.play()
 	frozen_tweens.clear()
@@ -182,11 +176,16 @@ func play():
 	sound.pause_all(false)
 	visitor.frozen=false
 	show_task=7.
+func target_id():
+	var id=["door","note","radio","door","fuse","window","portrait","radio","wardrobe","door"][s.phase]
+	if s.phase==1 and "note" in s.flags: id="stove" if "stove" not in s.flags else "window"
+	return id
 func hint():
 	if s.phase==1:
-		if "note" not in s.flags: return "Ширээн дээрх радионы дэргэд захиа байна."
-		if "stove" not in s.flags: return "Зуухандаа нүүрс нэм."
-		if "window" not in s.flags: return "Үүдний том цонхыг шалга."
+		if "note" not in s.flags: return "Радионы дэргэд эмээгийн захиа байна. Очоод унш."
+		if "stove" not in s.flags: return "Гал бөхөх нь. Зуухандаа нүүрс нэм."
+		return "Үүдний хажуугийн цонхоор гадагш хар."
+	if s.phase==4: return "Тог тасарлаа. [%s] Гар чийдэнгээ асаагаад агуулах руу ор."%keytext("light") if not p.torch.visible else "Агуулахын ханан дээрх цахилгааны самбарыг шалга."
 	return HINTS[s.phase]
 func notify(message,duration=4.):
 	ui.caption(message)
@@ -207,19 +206,24 @@ func prepare():
 		s.freq=94
 		advance(2)
 		sound.play("click",h.points.radio)
-		notify("00:00     •     Радио өөрөө аслаа. Шуугиан дундуур хүн ярих шиг болов.",6.)
+		notify("00:00     •     Радио өөрөө аслаа. Хэн нэгэн ярьж байх шиг байна.",6.)
 		stress=.53
 	else: save()
 func keytext(k):
 	return OS.get_keycode_string(int(opt.bindings[k]))
 func _physics_process(d):
-	if ui.layout=="play" and lock not in ["cross","arrive","end"]:
+	if ui.layout=="play" and film.shot=="" and lock not in ["cross","arrive","end"]:
 		p.walk(d,opt)
 func _process(d):
 	look_time+=d
 	stress=move_toward(stress,0.,d*.32)
 	ui.post.set_shader_parameter("stress",stress+(.11*s.tension if playing else 0.))
 	visitor.lip=sound.amplitude()
+	visitor.watching=ui.layout=="visitor"
+	if visitor.watching:
+		var mouse=get_viewport().get_mouse_position()
+		visitor.pointer=((mouse-Vector2(332,245))/Vector2(550,324)).clamp(Vector2(-1,-1),Vector2.ONE)
+	h.reflection.render_target_update_mode=SubViewport.UPDATE_ALWAYS if view.item=="mirror" or p.room()=="bath" else SubViewport.UPDATE_DISABLED
 	visitor.target=lens.global_position if lens.current else p.cam.global_position
 	if ui.layout=="visitor" and opt.motion:
 		lens.position.y=1.57+.0025*sin(look_time*1.26)
@@ -227,7 +231,14 @@ func _process(d):
 		lens.rotation.y=title_yaw+(.005*sin(look_time*.23) if opt.motion else 0.)
 	if ui.layout in ["pause","settings","keys","rebind","restart"]: return
 	sound.mix_scene(d,s,p.room(),ui.layout=="play" and p.held("listen"),timer>0 or ui.layout=="visitor",not playing,director.at_rest>0)
+	if ui.layout=="inspect":
+		view.tick(self,d)
+		return
 	if ui.layout!="play": return
+	if film.shot!="":
+		var intro=film.shot=="opening"
+		film.tick(self,d)
+		if intro: return
 	s.time+=d
 	s.fuel=max(0.,s.fuel-d*.045)
 	s.temp=move_toward(s.temp,19. if s.fuel>0 else 6.,d*.037)
@@ -235,7 +246,7 @@ func _process(d):
 		s.battery=max(0.,s.battery-d*.19)
 		if s.battery<=0:
 			p.torch.visible=false
-			notify("Зай дууслаа. Агуулахад нөөц зай бий.")
+			notify("Гар чийдэнгийн зай дууслаа. Агуулахад нөөц зай бий.")
 	if caption_time>0:
 		caption_time-=d
 		if caption_time<=0: ui.caption("")
@@ -243,19 +254,27 @@ func _process(d):
 		call_due-=d
 		if call_due<=0 and "call" not in s.evidence:
 			sound.play("ring",h.points.phone,-9,"Foley")
-			notify("Утас дуугарлаа. Зурагтын хажуу дахь хар утсыг авбал хэн нэгэн хариулах байх.",6)
+			notify("Утас дуугарч байна. Зурагтын хажууд байгаа утсыг ав.",6)
 	show_task-=d
 	focus=p.subject()
 	if focus=="dorj" and not visitor.visible: focus=""
 	var listen=p.held("listen")
-	ui.task.text=hint() if (show_task>0 or listen) and lock=="" else ""
-	ui.marker.text=("2007.01.%s    "%("13" if s.phase<2 else "14"))+TIMES[s.phase] if listen or show_task>0 else ""
+	ui.task.text=hint() if lock=="" else ""
+	ui.marker.text=("2007.01.%s    "%("13" if s.phase<2 else "14"))+TIMES[s.phase]
 	ui.prompt.text=""
 	if lock=="" and focus!="":
-		ui.prompt.text="[ %s ]   %s     ·     [ %s ]   Ажиглах"%[keytext("use"),NAMES.get(focus,focus),keytext("inspect")]
+		var act={"window":"Цонхоор харах","small_window":"Цонхоор харах","note":"Захиа унших","diary":"Дэвтэр дэлгэх","stove":"Нүүрс нэмэх","fridge":"Хөргөгч онгойлгох","wardrobe":"Чагнах" if s.phase==8 else "Шүүгээ нээх","radio":"Радио тааруулах","tape":"Хуурцаг сонсох","tv":"Зурагт унтраах" if s.television else "Зурагт асаах","phone":"Утас авах","cells":"Зай солих","dorj":"Ярилцах","fuse":"Самбар шалгах"}
+		act.door="Гэрт орох" if s.phase==0 else ("Ярилцах" if s.phase==3 else ("Түгжээ тайлах" if s.locked else "Хаалга түгжих"))
+		var right="Дурангаар харах" if focus=="door" and s.phase!=0 else ("Цонхоор харах" if focus in ["window","small_window"] else "Ойроос харах")
+		ui.prompt.text="[ %s ]   %s     ·     [ %s ]   %s"%[keytext("use"),act.get(focus,NAMES.get(focus,focus)),keytext("inspect"),right]
+		if focus in ["window","small_window"]: ui.prompt.text="[ %s / %s ]   Цонхоор харах"%[keytext("use"),keytext("inspect")]
 	elif lock=="archive": ui.prompt.text="[ Space ]   Цааш      [ "+keytext("use")+" ]   Зогсоох"
 	elif lock!="" and waiting.size()>0: ui.prompt.text="[ Space ]   Цааш"
-	elif listen: ui.prompt.text="Чагнаж байна   ·   "+direction()
+	elif listen: ui.prompt.text="Чимээ чагнах     ·     "+direction()
+	var where=h.points[target_id()]
+	if s.phase==4 and p.room()!="store": where=Vector3(3.57,1.35,2.47)
+	if s.phase==8 and p.room()!="bed": where=Vector3(-3.57,1.35,-1.6)
+	ui.frame_hud(keytext("listen"),lock=="" and (opt.waypoint or listen),p.cam,where,listen,keytext("journal"))
 	if timer>0:
 		timer-=d
 		if timer<=0: progress()
@@ -286,6 +305,12 @@ func scare(k):
 			var a=sound.play("step2",pos,-12,"Horror",.72)
 			if a: create_tween().tween_property(a,"position",pos+p.basis.x*2.,.72)
 func _input(e):
+	if film.shot=="opening":
+		if e is InputEventKey and e.pressed and e.keycode in [KEY_SPACE,KEY_ESCAPE,KEY_ENTER]: film.finish(self)
+		return
+	if ui.layout=="inspect":
+		view.input(self,e)
+		return
 	if e is InputEventMouseMotion and ui.layout=="play" and lock not in ["cross","arrive","end"]:
 		p.aim(e.relative,opt.sensitivity)
 	if not e is InputEventKey or not e.pressed or e.echo: return
@@ -302,7 +327,9 @@ func _input(e):
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
 		return
 	if k==KEY_ESCAPE:
-		if ui.layout=="play": pause_menu()
+		if ui.layout=="play":
+			if film.shot!="": film.finish(self)
+			pause_menu()
 		elif ui.layout=="pause": play()
 		elif ui.layout not in ["title","ending"]: action("back")
 		return
@@ -330,43 +357,26 @@ func _input(e):
 	elif k==opt.bindings.inspect and focus!="": inspect(focus)
 
 func inspect(id):
+	if not view.ANGLES.has(id): return
 	if id=="portrait":
 		remember("original")
 		if s.phase==6:
 			s.on=true
 			s.freq=96
 			advance(7)
-			stress=.74
-			sound.play("hiss",h.points.radio,-14,"Radio")
-		ui.card("info",NAMES[id],"Зураг дээр Дорж гуай зогсож байна. Тэгвэл хэн зураг авсан юм бол?" if s.phase>=5 else DETAILS[id])
-		ui.rect(331,314,346,270,"633d24")
-		var photo=TextureRect.new()
-		photo.texture=AtlasTexture.new()
-		photo.texture.atlas=h.atlas
-		var n=h.atlas.get_width()*.5
-		photo.texture.region=Rect2(n+3,2,n-6,n-5)
-		photo.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
-		photo.position=Vector2(339,322)
-		photo.size=Vector2(330,254)
-		ui.panel.add_child(photo)
-		if s.phase>=5:
-			ui.label("Эх хувь  /  1990",333,273,346,36,18,ui.gold)
-			lens.position=Vector3(1.42,1.57,-3.65)
-			lens.look_at(Vector3(1.33,1.57,-4.76))
-			lens.fov=54
-			lens.current=true
+			stress=.49
 	elif id=="note":
 		flag("note")
 		if "Захиа" not in s.inventory: s.inventory.append("Захиа")
-		ui.card("journal","Миний хүүд",DETAILS.note,"Э М Э Э Г И Й Н   З А Х И А")
-	elif id=="dorj":
-		sequence(["inside"],"audio")
-		return
-	else:
-		if id in ["diary","fence","calendar","mirror","clock"]: remember(id)
-		ui.card("info",NAMES[id],DETAILS[id],"Т Э М Ү Ү Л Э Н     /     "+TIMES[s.phase])
-	ui.row=600
-	ui.option("Буцах","back")
+	elif id=="window":
+		s.curtain=false
+		flag("window")
+		remember("fence")
+		if s.phase==5: advance(6)
+	elif id=="door":
+		s.checks+=1
+	elif id in ["diary","fence","calendar","mirror","clock"]: remember(id)
+	view.enter(self,"entry" if id=="door" and s.phase==0 else id)
 	save()
 func interact(id):
 	director.record(id)
@@ -384,7 +394,7 @@ func interact(id):
 				advance(1)
 				stress=.13
 				sound.play("creak",h.points.door,-12)
-				notify("Хаалгаа түгжив.   •   %s  Тэмдэглэл     %s  Гар чийдэн     %s  Чагнах"%[keytext("journal"),keytext("light"),keytext("listen")],7)
+				notify("Хаалгаа түгжлээ.   •   %s  Тэмдэглэл     %s  Гар чийдэн     %s  Чагнах"%[keytext("journal"),keytext("light"),keytext("listen")],7)
 			elif s.phase==3:
 				visitor_menu(visitor_line)
 			else:
@@ -395,25 +405,16 @@ func interact(id):
 			flag("stove")
 			sound.play("ember",h.points.stove,-12)
 			h.apply_state(s)
-			notify("Галаа нэмэв. Яндан дотор салхи исгэрнэ.")
+			notify("Зуухандаа нүүрс нэмлээ.")
 			prepare()
-		"window":
-			flag("window")
-			s.curtain=not s.curtain
-			h.apply_state(s)
-			sound.play("cloth",h.points.window)
-			if s.phase==5:
-				remember("fence")
-				advance(6)
-				notify("Цонхон дээр таван хурууны мөр. Шилэнд ойсон манай зураг дээр ч тавуулаа байна.",6)
-			else:
-				remember("fence")
-				notify("Хөшгөө татав. Баруун хашаанд цэнхэр хаалга алга." if s.curtain else "Хөшгөө нээлээ. Баруун талд хоосон буурь л байна.")
-				prepare()
+		"window","small_window":
+			sound.play("cloth",h.points[id],-24)
+			inspect(id)
+		"dorj": sequence(["inside"],"audio")
 		"fuse":
 			if s.power: inspect(id)
 			else:
-				ui.card("fuse","Цахилгааны самбар","Эмээгийн зурвас үлджээ.\n«Зүүн захынх нь залгуур. Баруун захынх нь үүдний гэрэл. Голын улааныг хамгийн сүүлд.»")
+				ui.card("fuse","Цахилгааны самбар","Самбар дээр эмээгийн бичсэн зурвас байна.\n«Захын хоёрыг нь эхэлж өргөөрэй. Дараа нь голын улааныг нь.»")
 				ui.row=390
 				for key in ["left","right","main"]:
 					ui.option(("✓   " if key in s.flags else "      ")+{"left":"Зүүн  /  Залгуур","right":"Баруун  /  Үүд","main":"Гол  /  Улаан"}[key],"switch_"+key)
@@ -425,13 +426,13 @@ func interact(id):
 		"tv":
 			s.television=not s.television
 			h.apply_state(s)
-			notify("Суваг алга." if s.television else "Дэлгэцэн дээр миний царай хормын төдий хоцорч бүдгэрэв.")
+			notify("Суваг алга." if s.television else "Зурагтаа унтраалаа.")
 		"cells":
 			s.battery=100.
 			notify("Гар чийдэнгийн зайг солив.")
 			save()
 		"tape":
-			ui.card("tape","Соронзон хальс",DETAILS.tape)
+			ui.card("tape","Соронзон хальс","Хуурцаг дээр эмээгийн бичгээр «Манай дөрөв» гэжээ. Нөгөө талд нь миний бичиг байна.")
 			ui.option("А   /   Манай дөрөв","sideA")
 			ui.option("Б   /   Маргааш","sideB","sideA" in s.evidence)
 			ui.option("Буцах","back")
@@ -441,11 +442,11 @@ func interact(id):
 		_: inspect(id)
 func radio(index=0):
 	var desc="Зөвхөн шуугиан сонсогдоно."
-	if s.freq==90: desc="Хөгжим   /   Алсын буудлаас намуухан аялгуу дуулдана."
+	if s.freq==90: desc="Намуухан хөгжим эгшиглэнэ."
 	if s.freq==96: desc="Шөнө дундын яриа   /   Дохио тод байна." if s.phase>=2 else "Нэвтрүүлэг шөнө дунд эхэлнэ."
-	if s.freq==101: desc="Шөнийн архив   /   Хуучин нэвтрүүлгүүд. Сэжүүр олж хальс нээнэ."
+	if s.freq==101: desc="Хуучин нэвтрүүлгүүдийн сан. Гэр дотроос сэжүүр олбол зарим бичлэгийг сонсох боломжтой."
 	if s.freq==103: desc="Зар мэдээ   /   Дэнжийн эцэс"
-	ui.tune(s,desc if s.on else "Унтраалттай")
+	ui.tune(s,desc if s.on else "Радио унтарсан байна.")
 	ui.choose(index)
 func broadcast():
 	play()
@@ -489,6 +490,7 @@ func progress():
 		s.history.append(id)
 		return
 	var was=lock
+	if film.shot!="": film.finish(self)
 	lock=""
 	ui.caption("")
 	match was:
@@ -497,13 +499,14 @@ func progress():
 			director.at_rest=3.6
 			lock="arrive"
 			timer=5.18
-			notify("Цасан дээр гутлын чимээ гарлаа.",3.7)
+			film.begin(self,"arrive")
+			notify("Цасан дээр хөлийн чимээ гарлаа.",3.7)
 		"arrive":
 			visitor.travel(visitor.position,Vector3(0,0,5.65),.62,"step_back")
 			s.locked=true
 			call_due=9.
 			advance(3)
-			notify("Нэг дэх тогшилт    /    Үүдэнд хүн байна.",5)
+			notify("Хаалга тогшлоо. Үүдэнд хүн байна.",5)
 		"cross":
 			h.door.rotation.y=0
 			s.locked=true
@@ -514,18 +517,18 @@ func progress():
 			advance(4)
 			sound.play("buzz",h.points.fuse,-10,"Horror",.68)
 			stress=.86
-			notify("Тог тасрав.   [ %s ]   Гар чийдэн     •     Агуулах үүдний хажууд бий."%keytext("light"),6)
+			notify("Тог тасрав.   [ %s ]   Гар чийдэн     •     Үүдний дэргэдэх агуулахыг шалга."%keytext("light"),6)
 		"second":
 			advance(8)
 			director.at_rest=4.
 			sound.play("knock2",h.points.wardrobe,-3,"Horror",.78)
-			notify("Гурав дахь тогшилт    /    Унтлагын өрөөний шүүгээн дотроос.",7)
+			notify("Гурав дахь удаагаа тогшлоо. Унтлагын өрөөний шүүгээн дотроос…",7)
 			stress=.9
 			if visitor.visible: visitor.behavior.mood="wrong"
 		"final":
 			ui.card("choice","Шүүгээний цаана",lines.last.text if s.choice=="in" else lines.lastOut.text)
 			ui.row=390
-			ui.option("Хаалгыг нээх","open")
+			ui.option("Шүүгээний хаалгыг нээх","open")
 			ui.option("Дуугүй сууж, үүр цайхыг хүлээх","wait")
 			ui.option("Холдох","back")
 		"archive":
@@ -537,8 +540,8 @@ func visitor_menu(id,voice=true):
 	visitor_line=id
 	var line=lines[id]
 	lens.position=Vector3(0,1.57,4.735)
-	lens.look_at(Vector3(-.218,1.55,5.65))
-	lens.fov=39
+	lens.look_at(Vector3(0,1.574,5.65))
+	lens.fov=49
 	lens.current=true
 	ui.card("visitor","Дорж гуай",line.text,"Х А А Л Г А Н Ы   Д У Р А Н     /     00:12")
 	if voice:
@@ -552,9 +555,9 @@ func visitor_menu(id,voice=true):
 		ui.option(("✓  " if k in s.questions else "")+guest.questions[k],"ask_"+k)
 	if s.questions.size()>=2:
 		ui.option("Хаалгаа тайлж оруулах","admit")
-		ui.option("Уучлаарай, та явна уу.","reject")
-	else: ui.option("Хоёр зүйлийг лавлаж асууя.","",false)
-	ui.option("Түр хүлээгээрэй.   /   Холдох","back")
+		ui.option("Уучлаарай, та буцсан нь дээр байх.","reject")
+	else: ui.option("Шийдэхээсээ өмнө хоёр зүйл лавлая.","",false)
+	ui.option("Түр хүлээгээрэй.   /   Гэрээ шалгах","back")
 func decide(key):
 	visitor.behavior.trust+=1 if key=="admit" else -1
 	s.choice="in" if key=="admit" else "out"
@@ -587,8 +590,10 @@ func crossing():
 		move.tween_property(visitor,"position",Vector3(-1.18,0,3.07),1.15)
 	else:
 		visitor.rotation.y=0.
+		film.begin(self,"out")
 		visitor.travel(visitor.position,Vector3(0,0,10.97),3.6,"leave")
 func ending(id):
+	film.finish(self)
 	playing=false
 	if id not in ENDINGS: id="empty"
 	if id not in opt.endings:
@@ -598,24 +603,24 @@ func ending(id):
 	ui.card("ending",ENDINGS[id][0],ENDINGS[id][1],"2007.01.14     /     07:19     •     НЭГДҮГЭЭР ШӨНӨ ДУУСАВ")
 	ui.label("Дараагийн өгүүллэг     /     Хоосон суудал",121,477,750,42,22,ui.gold)
 	ui.row=552
-	ui.option("Шөнийн тэмдэглэл   •   %d / 3"%opt.endings.size(),"nights")
+	ui.option("Нээсэн төгсгөл   •   %d / 3"%opt.endings.size(),"nights")
 	ui.option("Үндсэн цэс","title")
 
-const OPTION_LABELS={"volume":"Нийт дуу","voices":"Яриа","effects":"Орчин, хөгжим","compress":"Огцом дууг намсгах","sensitivity":"Хулганы мэдрэмж","size":"Хадмал үсгийн хэмжээ","quality":"Дүрслэл","light":"Гэрэлтүүлэг","distortion":"Дүрсний гажилт","motion":"Камерын хөдөлгөөн","flicker":"Гэрэл анивчих"}
-const KEY_LABELS=["Урагш","Хойш","Зүүн","Баруун","Хурдан алхах","Суух","Ашиглах","Гар чийдэн","Ажиглах","Тэмдэглэл","Чагнах"]
+const OPTION_LABELS={"volume":"Ерөнхий дуу","voices":"Ярианы дуу","effects":"Орчны чимээ, хөгжим","guides":"Яриаг дуурайсан авиа","compress":"Огцом чангардаг дууг намсгах","waypoint":"Зорилгын тэмдэг харуулах","sensitivity":"Хулганы мэдрэмж","size":"Хадмалын үсгийн хэмжээ","quality":"Дүрсний чанар","light":"Гэрэлтүүлэг","distortion":"Дүрсний гажилт","motion":"Камерын хөдөлгөөн, завсрын үзэгдэл","flicker":"Гэрэл анивчих"}
+const KEY_LABELS=["Урагш","Хойш","Зүүн","Баруун","Хурдан алхах","Суух","Ашиглах","Гар чийдэн","Ойроос харах","Тэмдэглэл","Чагнах"]
 func settings_menu(index=0):
 	ui.card("settings","Тохиргоо","","◀   /   ▶     ӨӨРЧЛӨХ      •      ENTER     СОНГОХ")
-	ui.pitch=34
-	ui.row=183
+	ui.pitch=32
+	ui.row=172
 	for k in OPTION_LABELS:
 		var val=opt[k]
 		var show=""
-		if val is bool: show="Тийм" if val else "Үгүй"
+		if val is bool: show="Асаалттай" if val else "Унтраалттай"
 		elif k=="quality": show=["Бага","Дунд","Өндөр"][val]
 		elif k=="size": show=str(val)
 		else: show="%d %%"%roundi(val*100)
-		ui.option(OPTION_LABELS[k]+"     ‹   "+show+"   ›","opt_"+k)
-	ui.option("Товчлуур солих","keys")
+		ui.setting(OPTION_LABELS[k],k,show,opt[k])
+	ui.option("Удирдлагын товч солих","keys")
 	ui.option("Хадгалаад буцах","back")
 	ui.choose(index)
 func key_menu():
@@ -635,8 +640,7 @@ func adjust(key,sign1):
 		radio()
 	if key=="gain":
 		s.volume=clamp(s.volume+sign1*.1,0.,1.)
-		if s.volume==1. and sign1>0 and radio_return==1: s.volume=0.
-		radio_return=int(s.volume==1.)
+
 		radio(1)
 	if key.begins_with("opt_"):
 		var k=key.substr(4)
@@ -647,7 +651,7 @@ func adjust(key,sign1):
 			var low=.2 if k=="sensitivity" else (.65 if k=="light" else 0.)
 			var high=3. if k=="sensitivity" else (1.6 if k=="light" else 1.)
 			var v=snappedf(opt[k]+sign1*.05,.01)
-			opt[k]=low if v>high+.001 else (high if v<low-.001 else v)
+			opt[k]=clampf(v,low,high)
 		apply_options()
 		settings_menu(ui.selected)
 func pause_menu():
@@ -658,7 +662,7 @@ func pause_menu():
 	for t in frozen_tweens: t.pause()
 	sound.pause_all(true)
 	ui.option("Үргэлжлүүлэх","play")
-	ui.option("Хадгалаад үргэлжлүүлэх","save",lock=="")
+	ui.option("Тоглоомоо хадгалах","save",lock=="")
 	ui.option("Сүүлд хадгалснаас эхлэх","load",Archive.resume()!=null and lock=="")
 	ui.option("Тохиргоо","settings")
 	ui.option("Шөнийг дахин эхлүүлэх","new",lock=="")
@@ -668,19 +672,19 @@ func journal():
 	for key in s.evidence:
 		evidence.append({"sideA":"А тал","sideB":"Б тал","call":"Ээжийн дуудлага","signal":"Зар мэдээ","original":"Дөрвүүлээ авахуулсан зураг"}.get(key,NAMES.get(key,key)))
 	var text=hint()+"\n\n"+", ".join(s.inventory)+"\nГэр  %d °C    /    Нүүрс  %d %%    /    Зай  %d %%"%[s.temp,s.fuel,s.battery]
-	text+="\n\nОлсон зүйлс\n"+("  ·  ".join(evidence) if evidence.size()>0 else "Одоогоор алга.")
+	text+="\n\nОлсон сэжүүр\n"+("  ·  ".join(evidence) if evidence.size()>0 else "Одоогоор алга.")
 	if "calendar" in s.evidence or "diary" in s.evidence: text+="\nАрхив   /   101.0 MHz"
-	if "note" in s.flags: text+="\n\n«Шөнө арван хоёроос хойш хаалга тогшвол шууд нээж болохгүй.»"
-	var pages=ceili(s.history.size()/3.)
+	if "note" in s.flags: text+="\n\n«Шөнө дундаас хойш хүн тогшвол хаалгаа шууд тайлж болохгүй шүү.»"
+	var pages=ceili(s.history.size()/2.)
 	if log_page>0:
 		text=""
-		for id in s.history.slice((log_page-1)*3,log_page*3):
+		for id in s.history.slice((log_page-1)*2,log_page*2):
 			if lines.has(id): text+=lines[id].speaker+"\n"+lines[id].text+"\n\n"
 	ui.card("journal","Тэмдэглэл     /     "+TIMES[s.phase],text,"Т Э М Ү Ү Л Э Н      •      %02d   /   %02d"%[log_page+1,pages+1])
 	ui.row=545
 	ui.pitch=36
 	if pages>0:
-		ui.option("Дараах хуудас","next")
+		ui.option("Дараагийн хуудас","next")
 		ui.option("Өмнөх хуудас","prev")
 	ui.option("Хаах","back")
 func nights():
@@ -695,6 +699,24 @@ func nights():
 func action(key):
 	var mode=ui.layout
 	sound.play("click",null,-25,"UI",randf_range(.9,1.1))
+	if key.begins_with("lower|"):
+		adjust(key.substr(6),-1)
+		return
+	if key.begins_with("setbar|"):
+		var bits=key.split("|")
+		var k=bits[1]
+		var amount=clampf(float(bits[2]),0.,1.)
+		if opt[k] is bool: opt[k]=not opt[k]
+		else:
+			match k:
+				"quality": opt[k]=roundi(amount*2.)
+				"size": opt[k]=17+roundi(amount*13.)
+				"sensitivity": opt[k]=snappedf(.2+2.8*amount,.05)
+				"light": opt[k]=snappedf(.65+.95*amount,.05)
+				_: opt[k]=snappedf(amount,.05)
+		apply_options()
+		settings_menu(ui.selected)
+		return
 	if key.begins_with("reel"):
 		play()
 		flag(key)
@@ -721,7 +743,7 @@ func action(key):
 				play()
 				advance(5)
 				sound.play("glass",h.points.window,-4,"Horror")
-				notify("Хоёр дахь тогшилт    /    Үүдний цонх доргив.",5)
+				notify("Дахиад тогшлоо. Энэ удаа цонхны шил доргилоо.",5)
 				stress=.73
 			else:
 				ui.card("info","Самбар","Захын хоёр бариулыг түрүүлж өргөх хэрэгтэй.")
@@ -735,10 +757,10 @@ func action(key):
 		return
 	match key:
 		"new":
-			ui.card("restart","Гурав дахь тогшилт","Улаанбаатар, 2007 оны өвөл. Эмээгийнхээ байшинд ганц шөнийг өнгөрөөнө.\n\nАйдас төрүүлэх дуу, гашуудлын сэдэв, дүрсний гажилт агуулна. Тохиргооноос нөлөөг багасгаж болно.","Н Э Г Д Ү Г Э Э Р   Ш Ө Н Ө")
-			ui.label("WASD   Алхах      E   Ашиглах      R   Ажиглах      Tab   Тэмдэглэл\nF   Гар чийдэн      Q   Чагнах      Shift   Хурдлах      Ctrl   Суух",121,400,773,80,19,ui.gold)
+			ui.card("restart","Гурав дахь тогшилт","Улаанбаатар, 2007 оны өвөл. Тэмүүлэн талийгаач эмээгийнхээ гэрт ганц хонохоор иржээ.\n\nГашуудал, хагацлын тухай энэ түүхэд түгшүүр төрүүлэх чимээ гарч, дүрс үе үе гажна. Тохиргооноос дуу, дүрсний нөлөөг багасгаж болно.","Н Э Г Д Ү Г Э Э Р   Ш Ө Н Ө")
+			ui.label("WASD   Алхах      E   Ашиглах      R   Ойроос харах      Tab   Тэмдэглэл\nF   Гар чийдэн      Q   Чагнах      Shift   Хурдлах      Ctrl   Суух",121,400,773,80,19,ui.gold)
 			ui.row=538
-			ui.option("Эхлэх   ·   Өмнөх хадгалалтыг солино" if Archive.resume()!=null else "Эхлэх","start")
+			ui.option("Шинээр эхлэх   ·   Өмнөх хадгалалт устана" if Archive.resume()!=null else "Эхлэх","start")
 			ui.option("Буцах","back")
 		"start": start()
 		"load": start(true)
@@ -746,7 +768,7 @@ func action(key):
 		"save":
 			play()
 			save()
-			notify("Тэмдэглэлээ хадгаллаа.")
+			notify("Тоглоомыг хадгаллаа.")
 		"title": title()
 		"settings": settings_menu()
 		"keys": key_menu()
@@ -775,7 +797,7 @@ func action(key):
 				prepare()
 			else: title()
 		"next","prev":
-			log_page=posmod(log_page+(1 if key=="next" else -1),ceili(s.history.size()/3.)+1)
+			log_page=posmod(log_page+(1 if key=="next" else -1),ceili(s.history.size()/2.)+1)
 			journal()
 		"toggle":
 			s.on=not s.on
@@ -796,10 +818,11 @@ func action(key):
 			timer=3.25
 			director.at_rest=3.4
 			sound.play("creak" if key=="open" else "breath",h.points.wardrobe,-16)
-			create_tween().tween_method(func(v):ui.post.set_shader_parameter("flash",v),0.,1.,3.)
+			if key=="open": h.swing("wardrobe",true)
+			film.begin(self,"final")
 
 func archive_menu():
-	ui.card("archive","Шөнийн архив","Гэрээс олсон баримтуудаар эмээгийн хадгалсан нэвтрүүлгүүдийг нээнэ. Эдгээрийг заавал сонсох албагүй.","101.0   MHz     /     1990 — 2006")
+	ui.card("archive","Шөнийн архив","Эмээ маань эдгээр нэвтрүүлгийг бичиж авчээ. Гэр дотроос сэжүүр олж, бичлэг бүрийг сонсож болно.","101.0   MHz     /     1990 — 2006")
 	ui.row=309
 	for i in range(1,7):
 		var found=REELS[i] in s.evidence

@@ -104,3 +104,49 @@ func quad(p,w,h,m,rotation3=Vector3.ZERO):
 	return a
 func at(x,y,z):
 	return Vector3(x,y,z)
+
+# Rounded painted metal, hardware and small household objects.
+func bevel(p,size,r,m,parent=self):
+	var key=str(size)+"B"+str(r)
+	if not meshes.has(key):
+		var block=BoxMesh.new()
+		block.size=size
+		block.subdivide_depth=7
+		block.subdivide_height=7
+		block.subdivide_width=7
+		var a=block.get_mesh_arrays()
+		var v=a[Mesh.ARRAY_VERTEX]
+		var normals=a[Mesh.ARRAY_NORMAL]
+		var half_size=size*.5
+		var inner=half_size-Vector3.ONE*r
+		for i in v.size():
+			var u=v[i]/half_size
+			var blend=Vector3.ONE-u.abs()
+			var b=(Vector3.ONE-blend*blend*blend)*half_size*u.sign()
+			var c=b.clamp(-inner,inner)
+			normals[i]=(b-c).normalized()
+			v[i]=c+normals[i]*r
+		a[Mesh.ARRAY_VERTEX]=v
+		a[Mesh.ARRAY_NORMAL]=normals
+		var out=ArrayMesh.new()
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
+		meshes[key]=out
+	return mesh_at(parent,meshes[key],p,m)
+func pivot(p,base=self):
+	var n=Node3D.new()
+	base.add_child(n)
+	n.position=p
+	return n
+func glaze(id,color,metal,polish):
+	var m=StandardMaterial3D.new()
+	m.albedo_color=Color(color)
+	m.metallic=metal
+	m.roughness=polish
+	materials[id]=m
+func arch(p,rx,ry,r,m,start=0.,end=TAU,base=self):
+	var prev=p+at(rx*cos(start),ry*sin(start),0.)
+	for j in range(1,19):
+		var a=lerpf(start,end,j/18.)
+		var next=p+at(rx*cos(a),ry*sin(a),0.)
+		rod(prev,next,r,m,base)
+		prev=next

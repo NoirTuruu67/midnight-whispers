@@ -22,6 +22,14 @@ var pitch=0.
 var size=23
 var gold="c59459"
 var ivory="ede1ca"
+var objective
+var pin
+var distance
+var help
+var action_bg
+var sub_bg
+var status
+var pin_text
 var ash="b3a697"
 func _ready():
 	serif.font_names=["Georgia","Times New Roman","DejaVu Serif"]
@@ -36,16 +44,72 @@ func _ready():
 		root.add_child(a)
 		a.size=root.size
 		a.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	center=label("·",619,337,42,40,30,ivory,hud)
-	center.horizontal_alignment=1
-	task=label("",34,26,1000,46,19,"e3cfaf",hud)
-	prompt=label("",230,416,820,48,23,ivory,hud)
-	prompt.horizontal_alignment=1
-	marker=label("",870,28,370,33,17,"e3cfaf",hud)
+	objective=wash(29,25,738,87,"0a0909dc",hud,0.,.34)
+	rect(29,25,4,87,"e5ad68",hud)
+	status=label("ЗОРИЛГО",51,30,583,25,15,"f9c581",hud)
+	task=label("",51,54,704,50,23,"fff5de",hud)
+	task.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	task.add_theme_constant_override("line_spacing",-2)
+	marker=label("",919,29,325,36,19,"fbedd6",hud)
 	marker.horizontal_alignment=2
-	subtitle=label("",133,536,1014,150,23,ivory,hud)
+	shadow(marker)
+	help=label("",35,660,570,35,17,"f5dfc1",hud)
+	shadow(help)
+	pin=Control.new()
+	hud.add_child(pin)
+	var diamond=rect(-7,-7,14,14,"ffcd77",pin)
+	diamond.pivot_offset=Vector2(7,7)
+	diamond.rotation=PI/4
+	var core=rect(-4,-4,8,8,"241507",pin)
+	core.pivot_offset=Vector2(4,4)
+	core.rotation=PI/4
+	pin_text=label("",-85,13,170,28,17,ivory,pin)
+	pin_text.horizontal_alignment=1
+	shadow(pin_text)
+	pin.hide()
+	center=label("•",620,339,40,40,19,"fff6da",hud)
+	center.horizontal_alignment=1
+	shadow(center)
+	action_bg=wash(365,427,550,49,"0b0908ed",hud)
+	prompt=label("",215,427,850,49,22,"fff0d5",hud)
+	prompt.horizontal_alignment=1
+	sub_bg=wash(111,526,1058,148,"090807db",hud)
+	subtitle=label("",134,524,1012,150,23,ivory,hud)
 	subtitle.horizontal_alignment=1
 	subtitle.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	subtitle.add_theme_constant_override("line_spacing",-2)
+	action_bg.hide()
+	sub_bg.hide()
+func shadow(l):
+	l.add_theme_constant_override("outline_size",5)
+	l.add_theme_color_override("font_outline_color",Color("090605dc"))
+func wash(px,py,w,h,col,parent=panel,paper=0.,fade=0.):
+	var r=rect(px,py,w,h,"ffffff",parent)
+	r.material=ShaderMaterial.new()
+	r.material.shader=preload("res://shaders/wash.gdshader")
+	r.material.set_shader_parameter("ink",Color(col))
+	r.material.set_shader_parameter("paper",paper)
+	r.material.set_shader_parameter("fade",fade)
+	return r
+func frame_hud(key,show_pin,cam,point,highlight=false,journal_key="Tab"):
+	objective.visible=task.text!=""
+	status.visible=objective.visible
+	status.text="ЗОРИЛГО      ·      [ "+key+" ]  ЧИГЛЭЛ ХАРАХ"
+	help.text=key+"   Чиглэл харах      ·      "+journal_key+"   Тэмдэглэл"
+	help.visible=subtitle.text==""
+	action_bg.visible=prompt.text!=""
+	var w=prompt.get_theme_font("font").get_string_size(prompt.text,HORIZONTAL_ALIGNMENT_LEFT,-1,22).x+52.
+	action_bg.size.x=w
+	action_bg.position.x=640.-w*.5
+	center.modulate=Color("ffd487") if action_bg.visible else Color.WHITE
+	pin.visible=show_pin
+	if pin.visible:
+		var local=cam.to_local(point)
+		var uv=cam.unproject_position(point) if local.z<-.01 else Vector2(-1. if local.x<0 else 1281.,360.)
+		var arrow="◀  " if uv.x<55 else ("  ▶" if uv.x>1225 else "")
+		pin.visible=highlight or uv.distance_to(Vector2(640,360))>45
+		pin.position=uv.clamp(Vector2(61,143),Vector2(1219,604))
+		pin_text.text=arrow+("%.1f м"%cam.global_position.distance_to(point) if highlight else "")
 func rect(px,py,w,h,col,parent=panel):
 	var r=ColorRect.new()
 	r.color=Color(col)
@@ -79,35 +143,52 @@ func clear(kind):
 	selected=-1
 	hud.visible=kind=="play"
 	post.set_shader_parameter("menu",1. if kind=="title" else 0.)
-	post.set_shader_parameter("eye",.76 if kind=="visitor" else 0.)
-	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if hud.visible else Input.MOUSE_MODE_VISIBLE
+	post.set_shader_parameter("eye",1. if kind=="visitor" else 0.)
+	post.set_shader_parameter("talk",1. if kind=="visitor" else 0.)
+	post.set_shader_parameter("bars",0.)
+	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if hud.visible or kind=="inspect" else Input.MOUSE_MODE_VISIBLE
 func main(saved):
 	clear("title")
-	label("MIDNIGHT",78,55,650,96,92,"d8c3b4",panel,true)
-	label("WHISPERS",112,136,650,96,91,"d8c3b4",panel,true)
-	label("Ш Ө Н Ө   Д У Н Д Ы Н   Я Р И А",119,240,670,42,22,"cba788",panel,true)
-	rect(101,309,53,2,"a74030")
-	rect(155,309,291,1,"9c775360")
-	x=98
+	wash(0,0,720,720,"0a08084f",panel,0.,1.)
+	label("У Л А А Н Б А А Т А Р      /      2 0 0 7",83,48,545,29,15,"dbb17e")
+	label("MIDNIGHT",74,80,645,87,85,"eddec8",panel,true)
+	label("WHISPERS",93,155,640,91,85,"eddec8",panel,true)
+	label("Ш Ө Н Ө   Д У Н Д Ы Н   Я Р И А",95,251,555,42,21,"dcb88c",panel,true)
+	rect(84,310,66,2,"bf5c3e")
+	rect(151,310,320,1,"af896e77")
+	x=84
 	width=333
 	pitch=45
 	row=343
 	for a in [["Шинээр эхлэх","new"],["Үргэлжлүүлэх","load"],["Шөнүүд","nights"],["Тохиргоо","settings"],["Бүтээгчид","credits"],["Гарах","exit"]]:
 		option(a[0],a[1],a[1]!="load" or saved)
-	label("01     /     07                                      96.0  MHz",102,659,491,26,14,"ad9380")
+	label("НЭГДҮГЭЭР ШӨНӨ     /     ГУРАВ ДАХЬ ТОГШИЛТ",88,654,570,33,15,"cead89")
+	label("v0.2.0",1175,663,80,30,15,"b2a490")
 func card(kind,title,body="",tag="Ш Ө Н Ө   Д У Н Д Ы Н   Я Р И А"):
 	clear(kind)
 	var journal=kind=="journal"
 	var narrow=kind=="visitor"
-	var left=646 if narrow else 85
-	var w=600 if narrow else 835
-	rect(0,0,1280,720,"09070922" if narrow else "0707088a")
-	rect(left,41,w,638,"0e0c0bf1" if not journal else "c6b38fff")
-	x=left+35
-	width=w-70
-	rect(x,103,width,1,"946c4499")
-	label(tag,x,57,width,39,15,gold if not journal else "673725")
-	label(title,x,115,width,61,34 if narrow else 40,ivory if not journal else "372014",panel,true)
+	var left=664 if narrow else 72
+	var w=595 if narrow else 852
+	if not narrow:
+		rect(0,0,1280,720,"05060988")
+		wash(0,0,1140,720,"070607e8",panel,0.,1.)
+	if journal:
+		wash(left-6,44,w+7,634,"4e251b")
+		wash(left,39,w,635,"e0c89f",panel,1.)
+		rect(left+23,45,1,620,"96412972")
+	elif narrow:
+		wash(left,30,w,660,"0b0908db")
+	else:
+		rect(left+8,42,3,628,"c3965a69")
+	x=left+34 if narrow else left+48
+	width=w-73 if narrow else w-84
+	rect(x,101,width,1,"97683eaa")
+	rect(x,100,49,3,"bd7545")
+	var eyebrow=label(tag,x,54,width,37,15,gold if not journal else "673725")
+	var title_label=label(title,x,111,width,60,37 if narrow else 41,ivory if not journal else "372014",panel,true)
+	if journal:
+		for l in [eyebrow,title_label]: l.add_theme_color_override("font_shadow_color",Color.TRANSPARENT)
 	var note=label(body,x,185,width,0,(min(size,23) if kind in ["ending","credits","restart","fuse"] else size) if not journal else 20,"d8cbba" if not journal else "33241b")
 	note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	note.size=Vector2(width,0)
@@ -118,7 +199,7 @@ func card(kind,title,body="",tag="Ш Ө Н Ө   Д У Н Д Ы Н   Я Р И А"
 	return note
 func option(caption,key,enabled=true):
 	var b=Button.new()
-	b.text="  "+caption
+	b.text="   "+caption
 	b.alignment=HORIZONTAL_ALIGNMENT_LEFT
 	b.focus_mode=Control.FOCUS_NONE
 	b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
@@ -126,7 +207,7 @@ func option(caption,key,enabled=true):
 	b.size=Vector2(width,pitch-2)
 	b.disabled=not enabled
 	b.add_theme_font_override("font",serif if layout=="title" else plain)
-	b.add_theme_font_size_override("font_size",28 if layout=="title" else (18 if pitch<37 else 21))
+	b.add_theme_font_size_override("font_size",27 if layout=="title" else (19 if pitch<37 else 22))
 	b.add_theme_color_override("font_color",Color("352219" if layout=="journal" else "d0bda8"))
 	b.add_theme_color_override("font_hover_color",Color("fff0d9"))
 	b.add_theme_color_override("font_disabled_color",Color("827468"))
@@ -138,7 +219,15 @@ func option(caption,key,enabled=true):
 	entries.append([b,key])
 	if enabled:
 		b.pressed.connect(func():
-			if generation==epoch: picked.emit(key))
+			if generation!=epoch: return
+			var local=b.get_local_mouse_position().x-b.size.x
+			if key.begins_with("opt_") and local>=-333 and local<=-180:
+				picked.emit("setbar|"+key.substr(4)+"|"+str(clampf((local+324.)/135.,0.,1.)))
+			elif key.begins_with("opt_") and local>=-180 and local< -90:
+				picked.emit("lower|"+key)
+			elif key in ["tune","gain"] and local< -b.size.x*.5:
+				picked.emit("lower|"+key)
+			else: picked.emit(key))
 		b.mouse_entered.connect(func():
 			if generation==epoch: choose(id))
 		if selected<0: choose(id)
@@ -150,9 +239,10 @@ func choose(i):
 	for n in entries.size():
 		var b=entries[n][0]
 		var style=StyleBoxFlat.new()
-		style.bg_color=Color("78231cca") if n==selected else Color.TRANSPARENT
-		style.border_width_left=2
-		style.border_color=Color("c27048") if n==selected else Color.TRANSPARENT
+		style.bg_color=Color("813323c9") if n==selected else Color("100c0b11")
+		style.border_width_left=3
+		style.border_width_bottom=1 if layout not in ["title","journal"] else 0
+		style.border_color=Color("e2aa64") if n==selected else (Color("c0a67923") if layout not in ["title","journal"] else Color.TRANSPARENT)
 		for state in ["normal","hover","pressed"]: b.add_theme_stylebox_override(state,style)
 		b.add_theme_color_override("font_color",Color("fff0dc" if n==selected else ("352219" if layout=="journal" else "d0bda8")))
 func nav(dir):
@@ -165,23 +255,45 @@ func nav(dir):
 func accept():
 	if selected>=0: picked.emit(entries[selected][1])
 func caption(value):
+	sub_bg.visible=value!=""
 	subtitle.text=value
 	subtitle.size=Vector2(1014,150)
 	subtitle.add_theme_font_size_override("font_size",size)
-	subtitle.add_theme_constant_override("outline_size",6)
+	subtitle.add_theme_constant_override("outline_size",3)
+	var height1=clampf(subtitle.get_line_count()*(size+10.)+19.,56.,169.)
+	sub_bg.size.y=height1
+	sub_bg.position.y=599.-height1*.5
 	subtitle.add_theme_color_override("font_outline_color",Color("080709e0"))
 func tune(s,desc):
-	card("radio","Хүлээн авагч",desc,"БҮХ ДОЛГИОНЫ РАДИО     /     FM")
+	card("radio","Радио",desc,"FM      /      88 — 108 МГц")
 	var a=x
-	rect(a,298,width,71,"30281e")
+	wash(a,298,width,71,"362c20",panel,1.)
 	for i in range(101):
 		var u=a+20+i*(width-40)/100.
 		rect(u,310,1,19 if i%5==0 else 8,"e0bb7c")
 		if i%10==0: label(str(88+int(i/5)),u-9,333,41,24,15,"e4c394")
 	rect(a+19+(s.freq-88)*(width-40)/20.,296,3,77,"d65732")
 	row=390
-	option(("◀     %d.0 MHz     ▶" % s.freq)+"          A / D   ·   Давтамж","tune")
-	option("Дууны хүч     %d %%        ◀   /   ▶"%roundi(s.volume*100),"gain")
+	option(("◀     %d.0 MHz     ▶" % s.freq)+"          A / D   ·   Долгион тааруулах","tune")
+	option("Радионы дуу     %d %%        ◀   /   ▶"%roundi(s.volume*100),"gain")
 	option("Унтраах" if s.on else "Асаах","toggle")
 	option("Сонсох","listen",s.on)
 	option("Буцах","back")
+
+func setting(name1,key,show,value):
+	var py=row
+	var btn=option(name1,"opt_"+key)
+	btn.add_theme_font_size_override("font_size",18)
+	var amount=0.
+	var meter=not value is bool
+	if meter:
+		match key:
+			"quality": amount=value/2.
+			"sensitivity": amount=(value-.2)/2.8
+			"size": amount=(value-17.)/13.
+			"light": amount=(value-.65)/.95
+			_: amount=value
+		for i in range(16):
+			rect(x+width-327+i*9,py+12,6,6,"d1a262" if i<roundi(16.*amount) else "463932")
+	var current=label("‹     "+show+"     ›",x+width-170,py,160,pitch-1,17,"fde8c3")
+	current.horizontal_alignment=1
