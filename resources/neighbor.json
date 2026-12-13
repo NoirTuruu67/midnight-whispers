@@ -1,0 +1,21 @@
+{
+  "id": "dorj",
+  "name": "Дорж",
+  "identity": "former_neighbor",
+  "objective": "recover the print",
+  "arrival": 3,
+  "questions": {
+    "address": "Та аль хашааных билээ?",
+    "badge": "Үнэмлэхээ үзүүлээч.",
+    "photo": "Манай зургийг хэн авсан бэ?",
+    "why": "Яагаад өдийд ирээ вэ?",
+    "gate": "Хажууд цэнхэр хаалга байхгүй шүү дээ.",
+    "tape": "Хуурцаг дээр таны дуу яагаад байдаг юм бэ?"
+  },
+  "requires": {
+    "gate": "fence",
+    "tape": "sideA"
+  },
+  "admit": "admit",
+  "refuse": "reject"
+}
