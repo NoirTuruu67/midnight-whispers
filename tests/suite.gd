@@ -143,6 +143,43 @@ func run():
 		check(g.ui.layout=="ending" and g.s.result=={"admit":"host","reject":"empty","evidence":"dawn"}[choice],"ending "+choice)
 		g.action("title")
 		await process_frame
+	g.start()
+	g.s.on=true
+	g.s.freq=101
+	g.broadcast()
+	check(g.ui.layout=="archive" and g.ui.entries[0][0].disabled,"unopened recording")
+	g.s.evidence=["calendar","diary","call","original","mirror","sideB"]
+	g.archive_menu()
+	for i in range(1,7):
+		var key="reel"+str(i)
+		g.action(key)
+		check(g.lock=="archive" and g.waiting.size()>=2 and g.sound.samples.size()>0,"reel "+key)
+		drain()
+		check(g.ui.layout=="archive" and key in g.s.flags,"reel end "+key)
+	g.action("back")
+	check(g.ui.layout=="radio","back from archive")
+	g.action("back")
+	g.visitor.visible=true
+	g.visitor.blink_in=.02
+	g.visitor._process(.1)
+	check(g.visitor.face.get_shader_parameter("blink")>.92,"blink")
+	g.visitor.speak("fear",2.)
+	g.visitor.lip=.5
+	g.visitor._process(.14)
+	check(g.visitor.pose.z>.32 and g.visitor.face.get_shader_parameter("jaw")>.4,"jaw and expression")
+	g.visitor.target=Vector3(1,1.6,1)
+	g.visitor._process(.14)
+	check(abs(g.visitor.gaze.x)>.006,"eye tracking")
+	g.visitor.travel(Vector3.ZERO,Vector3(1,0,1),1.,"enter")
+	g.pause_menu()
+	var start_pos=g.visitor.position
+	for i in 3: await process_frame
+	check(g.visitor.position==start_pos,"freeze visitor during pause")
+	g.action("play")
+	g.sound.mix_scene(.1,g.s,"bed",false,false,false,false)
+	check(g.sound.loops.hiss.attenuation_filter_cutoff_hz==980,"occlusion")
+	g.sound.mix_scene(.1,g.s,"living",false,false,false,false)
+	check(g.sound.loops.hiss.attenuation_filter_cutoff_hz>4000,"clear radio")
 	print("MIDNIGHT QA | ",checks," checks | ",failures.size()," failures")
 	g.queue_free()
 	for i in 5: await process_frame

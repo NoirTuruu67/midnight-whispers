@@ -83,7 +83,7 @@ func mix_scene(d,s,loc,focus,talk,menu,quiet):
 		"wire":-66+43*t-duck,
 		"ember":-16 if s.fuel>0 else -34,
 		"buzz":-24 if s.power else -70,
-		"hiss":(-34 if s.freq in [90,96,103] else -16)+radio if audible else (-38 if menu else -72),
+		"hiss":(-34 if s.freq in [90,96,101,103] else -16)+radio if audible else (-38 if menu else -72),
 		"song":-14+radio if audible and s.freq==90 else -72}
 	room_fx.room_size=.27 if loc in ["store","bath"] else .65
 	room_fx.wet=.03 if loc=="yard" else .19
@@ -109,7 +109,7 @@ func stop_voice():
 	samples.clear()
 func say(line,where,closed=false,volume=1.):
 	stop_voice()
-	var id=line.id if stream(line.id)!=null else "guide"+str(line.guide)
+	var id=line.id if stream(line.id)!=null else "guide"+str(int(line.guide))
 	voice=play(id,where,-11+linear_to_db(volume),"Behind" if closed else "Voices")
 	if not is_instance_valid(voice): return
 	if voice.stream is AudioStreamWAV:

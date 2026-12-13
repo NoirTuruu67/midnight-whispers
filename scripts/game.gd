@@ -18,23 +18,22 @@ var caption_time=0.
 var lock=""
 var waiting=[]
 var focus=""
-var settings_page=0
+const REELS=["","calendar","diary","call","original","mirror","sideB"]
+const CLUES=["","Гал тогооны хуанли","Эмээгийн дэвтэр","Хар утас","Зургийн эх хувь","Угаалгын өрөөний толь","Хуурцгийн Б тал"]
 var rebind=""
 var radio_return=0
 var stress=0.
 var look_time=0.
-var muted=false
+var frozen_tweens=[]
 var qa=false
 var show_task=0.
 var visitor_line="hello"
 var log_page=0
-var warned=false
-var last_sound=0.
-var event_delay=0.
+var call_due=-1.
 var title_yaw=0.
-var last_mode=""
-var listeners=[]
+
 func _ready():
+	lines.merge(Archive.read_json("res://resources/archive.json"))
 	for n in [h,p,lens,sound,visitor,ui]: add_child(n)
 	h.solid(Vector3(0,1,11.33),Vector3(2.16,2,.16),"fence",2)
 	
@@ -63,11 +62,11 @@ const DETAILS={
 	"tv":"Антенн дээр нь түлхүүрийн цагираг өлгөөтэй. Багадаа би ийш тийш нь эргүүлж нэвтрүүлэг тааруулдаг байж билээ.",
 	"stove":"Ширмэн дээрх данханд цай үлджээ. Аягатай цайг хэн авчирсан юм бол?",
 	"wardrobe":"Дотор талаас нь хадаасаар маажсан мэт гурван богино зураас бий. Хаалга нь бүрэн нийлдэггүй.",
-	"diary":"«Нэгдүгээр сарын 3. Доржийнх нүүсэн. Цэнхэр хаалгыг нь айлын хүн түлээнд авсан юм билээ. Хүү утсаар ярилаа. Ирэхдээ хуурцгийн нөгөө талыг битгий сонсоосой.»\n\nЭмээ арван хоёрдугаар сард өнгөрсөн шүү дээ.",
+	"diary":"«Нэгдүгээр сарын 3. Доржийнх нүүсэн. Цэнхэр хаалгыг нь айлын хүн түлээнд авсан юм билээ. Хүү утсаар ярилаа. Ирэхдээ хуурцгийн нөгөө талыг битгий сонсоосой.»\n\nЭмээ арван хоёрдугаар сард өнгөрсөн шүү дээ.\n\nХавтсан дээр 101.0 гэж бичиж, радиог зуржээ.",
 	"tape":"Шошгон дээр А талд «Манай дөрөв», Б талд «Маргааш» гэж бичсэн байна.",
 	"mirror":"Амьсгаагаа түгжихэд толин дээрх цан үл ялиг нэмэгдэв.",
 	"fridge":"Дотор нь хоёр боодол банш, жижигхэн төмөр савтай өрөм. Бүгдийг нь миний нэрээр хаяглажээ.",
-	"calendar":"Нэгдүгээр сарын 14. «Хүү ирнэ» гэж дугуйлсан байна. Өнөө орой ирэхээ би хэнд ч хэлээгүй.",
+	"calendar":"Нэгдүгээр сарын 14. «Хүү ирнэ» гэж дугуйлсан байна. Өнөө орой ирэхээ би хэнд ч хэлээгүй.\n\nХуудасны буланд «Хуучин нэвтрүүлгүүд — 101.0 MHz» гэжээ.",
 	"clock":"Секундын зүү нэг л газраа товшино. Зайг нь аваад радионд хийчихсэн юм болов уу?",
 	"fuse":"Тоосон дунд гурван бариулын хээ үлджээ. Дунд талынх нь улаан.",
 	"cells":"Эмээгийн дандаа зай хийдэг байсан хайрцаг. Дүүрэн хэвээрээ.",
@@ -99,6 +98,9 @@ func apply_options():
 	sound.configure(opt)
 func title():
 	playing=false
+	for t in frozen_tweens:
+		if t.is_valid(): t.kill()
+	frozen_tweens.clear()
 	reset_transients()
 	s=Archive.fresh()
 	h.apply_state(s)
@@ -113,7 +115,8 @@ func reset_transients():
 	stress=0.
 	look_time=0.
 	caption_time=0.
-	event_delay=0.
+	call_due=-1.
+
 	sound.pause_all(false)
 	sound.stop_voice()
 	visitor.visible=false
@@ -167,6 +170,10 @@ func save():
 	s.yaw=p.rotation.y
 	if not Archive.write(s): notify("Хадгалах боломжгүй байна.")
 func play():
+	for t in frozen_tweens:
+		if t.is_valid(): t.play()
+	frozen_tweens.clear()
+	visitor.animation.speed_scale=1.
 	if ui.layout=="visitor":
 		sound.stop_voice()
 		visitor.spoken=0
@@ -214,6 +221,8 @@ func _process(d):
 	ui.post.set_shader_parameter("stress",stress+(.11*s.tension if playing else 0.))
 	visitor.lip=sound.amplitude()
 	visitor.target=lens.global_position if lens.current else p.cam.global_position
+	if ui.layout=="visitor" and opt.motion:
+		lens.position.y=1.57+.0025*sin(look_time*1.26)
 	if not playing and ui.layout=="title":
 		lens.rotation.y=title_yaw+(.005*sin(look_time*.23) if opt.motion else 0.)
 	if ui.layout in ["pause","settings","keys","rebind","restart"]: return
@@ -230,15 +239,21 @@ func _process(d):
 	if caption_time>0:
 		caption_time-=d
 		if caption_time<=0: ui.caption("")
+	if call_due>0 and lock=="":
+		call_due-=d
+		if call_due<=0 and "call" not in s.evidence:
+			sound.play("ring",h.points.phone,-9,"Foley")
+			notify("Утас дуугарлаа. Зурагтын хажуу дахь хар утсыг авбал хэн нэгэн хариулах байх.",6)
 	show_task-=d
 	focus=p.subject()
 	if focus=="dorj" and not visitor.visible: focus=""
 	var listen=p.held("listen")
-	ui.task.text=hint() if show_task>0 or listen else ""
+	ui.task.text=hint() if (show_task>0 or listen) and lock=="" else ""
 	ui.marker.text=("2007.01.%s    "%("13" if s.phase<2 else "14"))+TIMES[s.phase] if listen or show_task>0 else ""
 	ui.prompt.text=""
 	if lock=="" and focus!="":
 		ui.prompt.text="[ %s ]   %s     ·     [ %s ]   Ажиглах"%[keytext("use"),NAMES.get(focus,focus),keytext("inspect")]
+	elif lock=="archive": ui.prompt.text="[ Space ]   Цааш      [ "+keytext("use")+" ]   Зогсоох"
 	elif lock!="" and waiting.size()>0: ui.prompt.text="[ Space ]   Цааш"
 	elif listen: ui.prompt.text="Чагнаж байна   ·   "+direction()
 	if timer>0:
@@ -283,6 +298,9 @@ func _input(e):
 		rebind=""
 		key_menu()
 		return
+	if k==KEY_F11:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
+		return
 	if k==KEY_ESCAPE:
 		if ui.layout=="play": pause_menu()
 		elif ui.layout=="pause": play()
@@ -300,7 +318,10 @@ func _input(e):
 		p.torch.visible=not p.torch.visible and s.battery>0
 		sound.play("click",null,-19,"UI")
 	if lock!="":
-		if k==KEY_SPACE and lock in ["first","second","audio","final"]: progress()
+		if k==opt.bindings.use and lock=="archive":
+			waiting.clear()
+			progress()
+		if k==KEY_SPACE and lock in ["first","second","audio","final","archive"]: progress()
 		return
 	if k==opt.bindings.journal:
 		log_page=0
@@ -310,7 +331,7 @@ func _input(e):
 
 func inspect(id):
 	if id=="portrait":
-		if s.phase<5: remember("original")
+		remember("original")
 		if s.phase==6:
 			s.on=true
 			s.freq=96
@@ -354,6 +375,8 @@ func interact(id):
 		"door":
 			s.checks+=1
 			if s.phase==0:
+				ui.post.set_shader_parameter("flash",1.)
+				create_tween().tween_method(func(v):ui.post.set_shader_parameter("flash",v),1.,0.,.67)
 				p.position=Vector3(0,.02,3.42)
 				p.rotation.y=0
 				p.cam.rotation.x=-.087
@@ -420,12 +443,15 @@ func radio(index=0):
 	var desc="Зөвхөн шуугиан сонсогдоно."
 	if s.freq==90: desc="Хөгжим   /   Алсын буудлаас намуухан аялгуу дуулдана."
 	if s.freq==96: desc="Шөнө дундын яриа   /   Дохио тод байна." if s.phase>=2 else "Нэвтрүүлэг шөнө дунд эхэлнэ."
+	if s.freq==101: desc="Шөнийн архив   /   Хуучин нэвтрүүлгүүд. Сэжүүр олж хальс нээнэ."
 	if s.freq==103: desc="Зар мэдээ   /   Дэнжийн эцэс"
 	ui.tune(s,desc if s.on else "Унтраалттай")
 	ui.choose(index)
 func broadcast():
 	play()
-	if s.freq==103:
+	if s.freq==101:
+		archive_menu()
+	elif s.freq==103:
 		remember("signal")
 		sequence(["news"],"audio")
 	elif s.freq==96 and s.phase==2: sequence(series("first"),"first")
@@ -467,13 +493,15 @@ func progress():
 	ui.caption("")
 	match was:
 		"first":
-			visitor.travel(Vector3(0,0,10.93),Vector3(0,0,5.65),4.2,"arrive")
+			visitor.travel(Vector3(0,0,10.93),Vector3(0,0,5.39),4.2,"arrive")
 			director.at_rest=3.6
 			lock="arrive"
 			timer=5.18
 			notify("Цасан дээр гутлын чимээ гарлаа.",3.7)
 		"arrive":
+			visitor.travel(visitor.position,Vector3(0,0,5.65),.62,"step_back")
 			s.locked=true
+			call_due=9.
 			advance(3)
 			notify("Нэг дэх тогшилт    /    Үүдэнд хүн байна.",5)
 		"cross":
@@ -500,6 +528,9 @@ func progress():
 			ui.option("Хаалгыг нээх","open")
 			ui.option("Дуугүй сууж, үүр цайхыг хүлээх","wait")
 			ui.option("Холдох","back")
+		"archive":
+			save()
+			archive_menu()
 		"end": ending(s.result)
 		_: save()
 func visitor_menu(id,voice=true):
@@ -622,6 +653,9 @@ func adjust(key,sign1):
 func pause_menu():
 	ui.card("pause","Түр зогсоов")
 	visitor.frozen=true
+	visitor.animation.speed_scale=0.
+	if frozen_tweens.is_empty(): frozen_tweens=get_tree().get_processed_tweens().filter(func(t):return t.is_running())
+	for t in frozen_tweens: t.pause()
 	sound.pause_all(true)
 	ui.option("Үргэлжлүүлэх","play")
 	ui.option("Хадгалаад үргэлжлүүлэх","save",lock=="")
@@ -635,6 +669,7 @@ func journal():
 		evidence.append({"sideA":"А тал","sideB":"Б тал","call":"Ээжийн дуудлага","signal":"Зар мэдээ","original":"Дөрвүүлээ авахуулсан зураг"}.get(key,NAMES.get(key,key)))
 	var text=hint()+"\n\n"+", ".join(s.inventory)+"\nГэр  %d °C    /    Нүүрс  %d %%    /    Зай  %d %%"%[s.temp,s.fuel,s.battery]
 	text+="\n\nОлсон зүйлс\n"+("  ·  ".join(evidence) if evidence.size()>0 else "Одоогоор алга.")
+	if "calendar" in s.evidence or "diary" in s.evidence: text+="\nАрхив   /   101.0 MHz"
 	if "note" in s.flags: text+="\n\n«Шөнө арван хоёроос хойш хаалга тогшвол шууд нээж болохгүй.»"
 	var pages=ceili(s.history.size()/3.)
 	if log_page>0:
@@ -660,6 +695,11 @@ func nights():
 func action(key):
 	var mode=ui.layout
 	sound.play("click",null,-25,"UI",randf_range(.9,1.1))
+	if key.begins_with("reel"):
+		play()
+		flag(key)
+		sequence(series(key),"archive")
+		return
 	if key.begins_with("ask_"):
 		var id=key.substr(4)
 		if id not in s.questions:
@@ -715,9 +755,15 @@ func action(key):
 			ui.row=587
 			ui.option("Буцах","back")
 		"nights": nights()
-		"exit": get_tree().quit()
+		"exit":
+			set_process(false)
+			set_process_input(false)
+			sound.queue_free()
+			await get_tree().create_timer(.18).timeout
+			get_tree().quit()
 		"back":
-			if mode=="keys": settings_menu()
+			if mode=="archive": radio()
+			elif mode=="keys": settings_menu()
 			elif mode=="settings":
 				if not qa: Archive.write(opt,Archive.PREFS)
 				if playing: pause_menu()
@@ -751,3 +797,13 @@ func action(key):
 			director.at_rest=3.4
 			sound.play("creak" if key=="open" else "breath",h.points.wardrobe,-16)
 			create_tween().tween_method(func(v):ui.post.set_shader_parameter("flash",v),0.,1.,3.)
+
+func archive_menu():
+	ui.card("archive","Шөнийн архив","Гэрээс олсон баримтуудаар эмээгийн хадгалсан нэвтрүүлгүүдийг нээнэ. Эдгээрийг заавал сонсох албагүй.","101.0   MHz     /     1990 — 2006")
+	ui.row=309
+	for i in range(1,7):
+		var found=REELS[i] in s.evidence
+		var key="reel"+str(i)
+		var text=stories[i][0] if found else "Хайх зүйл    ·    "+CLUES[i]
+		ui.option(("✓    " if key in s.flags else "%02d    "%i)+text,key,found)
+	ui.option("Радио руу буцах","back")
