@@ -1,0 +1,21 @@
+config_version=5
+
+[application]
+config/name="Midnight Whispers"
+config/features=PackedStringArray("4.5", "Forward Plus")
+run/main_scene="res://scenes/night.tscn"
+boot_splash/bg_color=Color(0.02,0.02,0.02,1)
+boot_splash/show_image=false
+
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="keep"
+window/size/window_width_override=1280
+window/size/window_height_override=720
+
+[rendering]
+renderer/rendering_method="forward_plus"
+textures/default_filters/use_nearest_mipmap_filter=true
+environment/defaults/default_clear_color=Color(0.01,0.01,0.01,1)

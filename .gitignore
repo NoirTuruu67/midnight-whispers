@@ -1,0 +1,6 @@
+.godot/
+build/
+*.exe
+*.pck
+*.tmp
+export_credentials.cfg
